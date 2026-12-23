@@ -20,14 +20,14 @@ from pytest_homeassistant_custom_component.test_util.aiohttp import (
 
 from custom_components.blueiris.helpers.const import (
     CONF_ALLOWED_CAMERA,
-    DEFAULT_PORT,
     DOMAIN,
 )
 
 CAMERA_ID = "driveway"
 CONNECTION = {
     CONF_HOST: "blueiris.test",
-    CONF_PORT: DEFAULT_PORT,
+    # Not the default port, so that code which ignores the given one is noticed.
+    CONF_PORT: 8181,
     CONF_SSL: False,
     CONF_VERIFY_SSL: False,
     CONF_USERNAME: "blueiris-user",
@@ -39,8 +39,13 @@ LOGIN_RESPONSE = "c3ea5b0d12760ca9e6e8b81060611235"
 
 
 @pytest.fixture(autouse=True)
-def custom_integrations(enable_custom_integrations):
+def custom_integrations(request):
     """Let Home Assistant load the integration from this repository."""
+    # enable_custom_integrations sets up hass. The fake server has to come first,
+    # so that it is torn down last and sees what unloading sends.
+    if "blue_iris" in request.fixturenames:
+        request.getfixturevalue("blue_iris")
+    request.getfixturevalue("enable_custom_integrations")
 
 
 class FakeBlueIris:
@@ -74,7 +79,13 @@ class FakeBlueIris:
 
     async def handle(self, method, url, data) -> AiohttpClientMockResponse:
         """Reply to one POST according to its command."""
-        return AiohttpClientMockResponse(method, url, json=self._reply(data))
+        # The mock matches URLs without looking at the port.
+        if url.port != CONNECTION[CONF_PORT]:
+            self.unexpected.append({**data, "port": url.port})
+            reply = {"result": "fail", "data": {"reason": "wrong port"}}
+        else:
+            reply = self._reply(data)
+        return AiohttpClientMockResponse(method, url, json=reply)
 
     def _reply(self, data: dict[str, Any]) -> dict[str, Any]:
         cmd = data.get("cmd")
