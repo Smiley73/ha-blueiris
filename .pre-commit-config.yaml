@@ -19,4 +19,7 @@ repos:
       - id: check-toml
       - id: check-added-large-files
         exclude: ^uv\.lock$
+      # Without the argument it reads no file outside a merge or rebase, which
+      # misses markers left by a stash pop or a cherry-pick.
       - id: check-merge-conflict
+        args: [--assume-in-merge]
